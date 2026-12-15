@@ -266,6 +266,18 @@ plot_counts_scatterplot(
 
 ![Model vs. truth MaxN counts at a 0.8 confidence threshold.](figure/plot-scatterplot-1.png)
 
+### Standalone two-part GFISHER comparison
+
+For the historic Part II output format, original manual MaxN **or** new
+human-reviewed track CSV references, and multiple AI versions against the same
+manual reference, see
+[`inst/examples/gfisher_comparison.md`](inst/examples/gfisher_comparison.md).
+The standalone script and HTML template add F1, deployment-level ROC/PR,
+count-error diagnostics and manual-anchored model-improvement figures.
+Both reference formats produce the same groundtruthing table schema.
+For a cloud workstation, edit the mounted `bucket_dir` and input paths in the
+script's opening configuration section, then run the comparison block you need.
+
 ## 6. Strict S4 Class Reports
 
 Use `OpticsDetections` objects from `read_viame_csv()` or `read_kwcoco()` for the strict S4 workflow. Alignment returns an `OpticsPerformance` object with an initially empty `@metrics` slot.
