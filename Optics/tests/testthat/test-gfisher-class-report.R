@@ -1,6 +1,6 @@
 gfisher_report_example <- function() {
   environment <- new.env(parent = globalenv())
-  sys.source(test_path("..", "..", "inst", "examples", "gfisher_class_report.R"),
+  sys.source(source_path("inst", "examples", "gfisher_class_report.R"),
              envir = environment)
   environment$run_gfisher_class_report
 }
@@ -8,7 +8,7 @@ gfisher_report_example <- function() {
 test_that("README versions explain how to run and open the GFISHER report", {
   #' @description Both README versions document prerequisites and the installed report example.
   for (file in c("README.Rmd", "README.md")) {
-    text <- paste(readLines(test_path("..", "..", file), warn = FALSE), collapse = "\n")
+    text <- paste(readLines(source_path(file), warn = FALSE), collapse = "\n")
     for (instruction in c(
       'install.packages(c("rmarkdown", "knitr"))',
       "rmarkdown::pandoc_available()",

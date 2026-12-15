@@ -137,6 +137,21 @@ test_that("counting helpers still accept legacy VIAME column names", {
   expect_equal(legacy_abundance$abundance[legacy_abundance$frame_index == 1], 2)
 })
 
+test_that("counting helpers prepare legacy groups and confidence consistently", {
+  legacy <- dplyr::rename(
+    maxn_df, VidIdent = video_id, UniqFrame = frame_index,
+    SP = category_name, Confidence = score
+  )
+  legacy$Confidence <- as.character(legacy$Confidence)
+  for (metric_function in list(calculate_maxn, calculate_frame_abundance)) {
+    result <- metric_function(legacy, group_cols = c("VidIdent", "SP", "model_name"))
+    expect_true(all(c("video_id", "category_name", "model_name", "score") %in% names(result)))
+    expect_type(result$score, "double")
+    expect_error(metric_function(dplyr::select(legacy, -Confidence)), "'score' column")
+    expect_error(metric_function(dplyr::select(legacy, -VidIdent)), "Input data frame must contain columns")
+  }
+})
+
 
 # {{{ calculate_density }}} ----
 ## Setup ----

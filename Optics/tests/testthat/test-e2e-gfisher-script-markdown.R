@@ -1,7 +1,7 @@
-example_report <- testthat::test_path("..", "..", "inst", "examples", "e2e_gfisher_script_markdown.Rmd")
-rewrite_script <- testthat::test_path("..", "..", "inst", "examples", "e2e_gfisher_script_rewrite.R")
-workstation_rewrite_script <- testthat::test_path("..", "..", "inst", "examples", "workstation_e2e_gfisher_script_rewrite.R")
-legacy_report <- testthat::test_path("..", "..", "..", "Optics Model Performance Report.Rmd")
+example_report <- source_path("inst", "examples", "e2e_gfisher_script_markdown.Rmd")
+rewrite_script <- source_path("inst", "examples", "e2e_gfisher_script_rewrite.R")
+workstation_rewrite_script <- source_path("inst", "examples", "workstation_e2e_gfisher_script_rewrite.R")
+legacy_report <- source_path("..", "Optics Model Performance Report.Rmd")
 
 extract_report_scaffold <- function(path) {
   report_lines <- readLines(path, warn = FALSE)
