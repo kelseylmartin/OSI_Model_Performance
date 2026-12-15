@@ -1,0 +1,327 @@
+---
+title: "GFISHER | Model performance"
+date: "`r format(Sys.Date(), '%B %d, %Y')`"
+output:
+  html_document:
+    theme: flatly
+    highlight: textmate
+    toc: true
+    toc_float: true
+    toc_depth: 2
+    fig_caption: true
+params:
+  bundle: null
+  species: null
+  figures: null
+---
+
+```{r setup, include=FALSE}
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+knitr::opts_chunk$set(echo = FALSE, message = FALSE, fig.width = 11, fig.height = 6,
+                      dev = "png", dpi = 130)
+bundle <- readRDS(params$bundle)
+label <- params$species
+counts <- filter(bundle$counts, Species == label)
+metrics <- filter(bundle$metrics, Species == label)
+pooled <- filter(bundle$pooled, Species == label)
+best <- filter(bundle$best, Species == label)
+selected <- inner_join(counts, select(best, Version, Confidence),
+                       by = c("Version", "Confidence"))
+selected$model_count <- selected$VIAME_MaxN
+selected$truth_count <- selected$Manual
+pretty <- gsub("_", " ", label)
+slug <- gsub("[^a-z0-9_-]", "_", tolower(label))
+theme_set(Optics::theme_optics(base_size = 12) +
+            theme(strip.background = element_rect(fill = "#E8F3F4", color = NA),
+                  strip.text = element_text(color = "#006C78")))
+palette <- c("#007F86", "#DB6D39", "#5261A6", "#AD5389", "#6B8C42")
+save_plot <- function(plot, suffix, width = 11, height = 6) {
+  ggsave(file.path(params$figures, paste0(slug, "_", suffix, ".png")),
+         plot = plot, width = width, height = height, dpi = 240, bg = "white")
+  print(plot)
+}
+table_print <- function(data, digits = 3) {
+  print(knitr::kable(data, digits = digits, row.names = FALSE))
+}
+```
+
+```{css, echo=FALSE}
+body { color: #233746; background: #fcfdfd; }
+.main-container { max-width: 1380px; }
+h1, h2, h3 { color: #006c78; }
+h1.title { border-bottom: 5px solid #e7aa56; padding-bottom: 18px; }
+h2 { margin-top: 36px; }
+table { font-size: 90%; }
+th { background: #e8f3f4; }
+.callout { background: #edf6f6; border-left: 5px solid #007f86;
+           padding: 18px; margin: 20px 0; border-radius: 4px; }
+.table { display: block; overflow-x: auto; }
+```
+
+# `r pretty`
+
+<div class="callout">
+**Reference:** `r bundle$settings$part`<br>
+**Models:** `r paste(unique(counts$Version), collapse = ", ")`<br>
+**Survey years:** `r paste(sort(unique(counts$year)), collapse = ", ")`<br>
+**Completed deployments:** `r n_distinct(counts$Deployment)`<br>
+**Count unit:** deployment/species MaxN (maximum simultaneous detections in a frame).
+</div>
+
+## Reading this report
+
+Every model is compared against the **same fixed reference**, not against another
+model's predictions as if they were manual truth. Presence/absence metrics assess
+whether a species was seen, **not whether its count is correct**. Count agreement,
+MAE, RMSE, residuals and regression plots separately assess abundance.
+
+The historic `Combined_Species_AllModels.csv` excludes rows where both counts are
+zero. This report instead uses `Aligned_Counts_With_Zeros.csv`, retaining known
+negative deployments for each evaluated species at **every threshold**. This
+fixes the zero-truncation that otherwise makes specificity and ROC misleading.
+All comparisons are restricted to completed reference reads. Missing files are
+never interpreted as absence.
+
+```{r methods, results='asis'}
+cat("Confidence uses **", bundle$settings$score, "** with the rule **score ",
+    bundle$settings$threshold_rule, " threshold**. ", sep = "")
+cat(if (bundle$settings$windowed) {
+  "Both track inputs use the same inclusive manual reading windows."
+} else "Full-video evaluation was explicitly selected (windows = NULL).")
+cat("\n\n")
+if (!is.null(bundle$settings$min_occurrences)) {
+  cat("The historic manual species filter retains species present in more than **",
+      bundle$settings$min_occurrences,
+      "** database deployments and drops manual stations empty after that filter. ",
+      "Species matching follows both GFISHER mapping CSVs.\n\n", sep = "")
+}
+if (isTRUE(bundle$settings$reference_unthresholded)) {
+  cat("Reviewed reference detections are **never confidence-filtered**. ",
+      "Their exported confidence values do not determine manual counts.\n\n")
+}
+cat(if (bundle$settings$common_cohort) {
+  "All models use the **intersection of completed deployments** for fair paired comparisons."
+} else {
+  "**Model-specific cohorts:** coverage differs; pooled improvements may reflect sampling differences."
+})
+cat("\n\n")
+if (length(bundle$exclude_labs)) cat("Excluded analysis labs: ", paste(bundle$exclude_labs, collapse = ", "), ".\n\n")
+cat(if (bundle$remove_large_schools) {
+  "Manual large-school codes 299, 399 and 999 are excluded before all report metrics."
+} else {
+  "**Large-school codes are retained unchanged.** Codes 299, 399 and 999 are not literal counts; interpret count errors cautiously."
+})
+if (nrow(bundle$unmapped)) {
+  cat("\n\n**Unmapped labels were excluded**, matching the historic inner joins. ",
+      "Review `Unmapped_Species.csv` before interpreting results.")
+}
+```
+
+## Threshold selection
+
+The selected threshold **maximizes pooled presence/absence F1**, breaking ties
+by lower count MAE, then higher confidence. It is an actual evaluated threshold,
+not the historic weighted average of unrelated optima. These are exploratory
+in-sample selections, **not independent estimates of generalization performance**;
+use held-out deployments to confirm model improvement.
+
+```{r selected-table}
+table_print(select(best, Version, Confidence, n, tp, fp, fn, tn,
+                   precision, recall, f1_score, accuracy, agree, relaxed, mae, rmse))
+```
+
+```{r threshold-curves, results='asis'}
+for (version in unique(pooled$Version)) {
+  data <- filter(pooled, Version == version)
+  data <- pivot_longer(data, c(precision, recall, f1_score),
+                       names_to = "Metric", values_to = "Value")
+  plot <- ggplot(data, aes(Confidence, Value, color = Metric)) +
+    geom_line(linewidth = 1.1) + geom_point(size = 2) +
+    scale_y_continuous(limits = c(0, 1)) +
+    scale_color_manual(values = palette[1:3]) +
+    geom_vline(xintercept = best$Confidence[best$Version == version],
+               linetype = "dashed", color = "#DB6D39") +
+    labs(title = paste(version, "| Precision, recall and F1"), x = "Confidence", y = "Metric")
+  save_plot(plot, paste0(make.names(version), "_performance_metrics"))
+}
+```
+
+## ROC and precision-recall operating curves
+
+Each point is a **deployment-level operating point** at a tested confidence.
+ROC requires both positive and negative manual deployments; undefined rates are
+omitted and are **not replaced with zero**. These curves are not bounding-box
+ROC, and no full-range AUC is inferred from this finite threshold grid.
+Precision is zero when no positives are predicted (the package convention);
+recall is undefined when the reference has no positives.
+
+```{r roc}
+roc <- filter(pooled, is.finite(fpr), is.finite(recall))
+if (!nrow(roc)) {
+  cat("ROC is unavailable: the reference cohort needs both positive and negative deployments.")
+} else {
+  roc <- arrange(roc, Version, desc(Confidence))
+  plot <- ggplot(roc, aes(fpr, recall, color = Version, group = Version)) +
+    geom_abline(intercept = 0, slope = 1, linetype = "dashed", color = "grey65") +
+    geom_path(linewidth = 1.1) + geom_point(size = 2.5) +
+    geom_text(aes(label = Confidence), nudge_y = 0.025, size = 3, check_overlap = TRUE) +
+    coord_equal(xlim = c(0, 1), ylim = c(0, 1)) +
+    labs(title = "ROC | Species presence by deployment", x = "False positive rate", y = "True positive rate")
+  save_plot(plot, "roc")
+}
+```
+
+```{r precision-recall}
+pr <- filter(pooled, is.finite(precision), is.finite(recall))
+if (!nrow(pr)) {
+  cat("Precision-recall is unavailable: no positive reference deployments.")
+} else {
+  plot <- Optics::plot_pr_curve(pr, model_col = Version, title = "Precision-recall | Tested thresholds")
+  save_plot(plot, "precision_recall")
+}
+```
+
+## Count agreement and error
+
+The following summaries use each model's selected threshold. Exact agreement and
+relaxed agreement (within one fish) are proportions. Signed difference in the
+CSV is **reference minus model**; the Bland-Altman plot uses **model minus reference**.
+
+```{r agreement}
+data <- select(pooled, Version, Confidence, agree, relaxed, mae, rmse) |>
+  pivot_longer(c(agree, relaxed, mae, rmse), names_to = "Metric", values_to = "Value")
+plot <- ggplot(data, aes(Confidence, Value, color = Version)) +
+  geom_line(linewidth = 1) + geom_point(size = 2) +
+  facet_wrap(~Metric, scales = "free_y") +
+  labs(title = "Count agreement and error across thresholds", x = "Confidence", y = NULL)
+save_plot(plot, "count_agreement")
+```
+
+```{r bland-altman}
+save_plot(Optics::plot_bland_altman(selected, model_col = Version), "bland_altman")
+```
+
+```{r differences}
+plot <- ggplot(selected, aes(Manual - VIAME_MaxN, fill = Version)) +
+  geom_histogram(binwidth = 1, boundary = -0.5, color = "white") +
+  geom_vline(xintercept = 0, linetype = "dashed") +
+  facet_wrap(~Version, scales = "free_y") +
+  scale_fill_manual(values = rep(palette, length.out = n_distinct(selected$Version))) +
+  labs(title = "Count differences at selected thresholds", x = "Reference - model MaxN", y = "Deployments")
+save_plot(plot, "count_differences")
+```
+
+## Presence/absence confusion matrices
+
+```{r confusion}
+save_plot(Optics::plot_confusion_matrix(best, model_col = Version,
+                                      title = "Deployment presence | Selected thresholds"), "confusion")
+```
+
+## Year-by-year count relationships
+
+The dashed line is perfect count agreement. Facets retain every evaluated
+confidence, as in the historic report. Axes are shared so errors are comparable.
+
+```{r year-scatter, results='asis', fig.height=8, fig.width=12}
+for (yr in sort(unique(counts$year))) {
+  data <- filter(counts, year == yr)
+  upper <- max(data$Manual, data$VIAME_MaxN, 1)
+  ticks <- pretty(c(0, upper), n = 3)
+  fit_data <- data |> group_by(Version, Confidence) |>
+    filter(n() >= 3, n_distinct(Manual) > 1) |> ungroup()
+  plot <- ggplot(data, aes(Manual, VIAME_MaxN)) +
+    geom_abline(slope = 1, intercept = 0, linetype = "dashed", color = "#DB6D39") +
+    geom_smooth(data = fit_data, method = "lm", formula = y ~ x, se = TRUE,
+                color = "#5261A6", linewidth = 0.6) +
+    geom_count(color = "#007F86", alpha = 0.65) +
+    facet_wrap(vars(Version, Confidence), ncol = 5) +
+    scale_x_continuous(breaks = ticks) + scale_y_continuous(breaks = ticks) +
+    coord_equal(xlim = c(0, upper), ylim = c(0, upper)) +
+    scale_size_area(max_size = 5) +
+    labs(title = paste(pretty, "|", yr), x = "Reference MaxN", y = "Model MaxN", size = "Deployments")
+  save_plot(plot, paste0(yr, "_allconf_lmplots"), width = 12, height = 8)
+}
+```
+
+### Linear and Poisson count models
+
+Fits retain the historic direction: **manual reference MaxN as the response**
+and model MaxN as predictor, at the selected threshold. Small or constant samples are marked
+unavailable. Poisson assumptions may not hold for overdispersed survey counts;
+neither regression proves agreement.
+
+```{r regressions}
+fits <- selected |>
+  group_by(Version, year) |>
+  group_modify(function(data, keys) {
+    if (nrow(data) < 3 || n_distinct(data$Manual) < 2 ||
+        n_distinct(data$VIAME_MaxN) < 2) {
+      return(data.frame(n = nrow(data), intercept = NA_real_, slope = NA_real_,
+                        R_squared = NA_real_, poisson_slope = NA_real_,
+                        status = "Insufficient variation / sample size"))
+    }
+    linear <- lm(Manual ~ VIAME_MaxN, data = data)
+    poisson <- glm(Manual ~ VIAME_MaxN, data = data, family = poisson())
+    data.frame(n = nrow(data), intercept = unname(coef(linear)[1]),
+               slope = unname(coef(linear)[2]), R_squared = summary(linear)$r.squared,
+               poisson_slope = unname(coef(poisson)[2]),
+               status = if (poisson$converged) "Descriptive fit" else "Poisson did not converge")
+  }) |> ungroup()
+table_print(fits)
+```
+
+## Model-to-model improvement, anchored to manual counts
+
+```{r model-comparison}
+if (!nrow(bundle$pairs)) {
+  cat("One model was supplied. Add another version to the manifest for paired comparisons.")
+} else {
+  pairs <- filter(bundle$pairs, Species == label)
+  shared_threshold <- unique(counts$Confidence)[which.min(abs(unique(counts$Confidence) - 0.5))]
+  data <- filter(pairs, Confidence == shared_threshold)
+  data$Pair <- paste(data$Model_A, "vs", data$Model_B)
+  cat("Paired plots use the same confidence for both models:", shared_threshold,
+      ". Positive error improvement means model B is closer to the manual reference.\n\n")
+  summary <- pairs |>
+    group_by(Model_A, Model_B, Confidence) |>
+    summarise(n = n(), MAE_A = mean(abs(Count_A - Manual)),
+              MAE_B = mean(abs(Count_B - Manual)),
+              Improvement = mean(Absolute_Error_Improvement), .groups = "drop")
+  table_print(summary)
+  plot <- ggplot(data, aes(Manual, Absolute_Error_Improvement)) +
+    geom_hline(yintercept = 0, linetype = "dashed", color = "#DB6D39") +
+    geom_point(color = "#007F86", alpha = 0.7) + facet_wrap(~Pair) +
+    labs(title = "Did the new model move closer to manual counts?",
+         x = "Manual reference MaxN", y = "Absolute error reduction (A - B)")
+  save_plot(plot, "model_improvement")
+  plot <- ggplot(data, aes(Count_A, Count_B, color = Manual)) +
+    geom_abline(slope = 1, intercept = 0, linetype = "dashed") +
+    geom_point(size = 2.5, alpha = 0.8) + facet_wrap(~Pair) +
+    scale_color_viridis_c() +
+    labs(title = "Model-to-model counts, colored by manual reference",
+         x = "Model A MaxN", y = "Model B MaxN", color = "Manual MaxN")
+  save_plot(plot, "model_counts")
+}
+```
+
+## Per-year performance and audit trail
+
+```{r annual-table}
+table_print(select(metrics, year, Version, Confidence, n, tp, fp, fn, tn,
+                   precision, recall, f1_score, agree, relaxed, mae, rmse))
+table_print(bundle$coverage |> group_by(Version) |>
+              summarise(files = n(), reference_available = sum(reference_available),
+                        included = sum(included), .groups = "drop"))
+```
+
+The adjacent CSVs contain the groundtruthing table, zero-inclusive counts,
+per-year and pooled metrics, threshold selections and paired model counts.
+`comparison.rds` records input manifests, frame bounds, analysis settings and
+session information. Full-resolution figures are saved in `../Figures`.
+
+```{r session}
+bundle$session
+```
