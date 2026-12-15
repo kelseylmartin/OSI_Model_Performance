@@ -13,6 +13,13 @@ vignette: >
 
 The `Optics` package provides a standardized toolkit for evaluating the performance of machine learning models on optical survey data. This vignette demonstrates a current workflow using bundled example data, from ingesting raw model output to generating final performance metrics and visualizations.
 
+Test coverage is calculated on pull requests, pushes to `main`, and manual
+workflow runs. The `optics-coverage` Actions artifact contains the overall and
+per-file report. Coverage measures code exercised by tests, not how often people
+use the package. To run it locally, install the package's dependencies and `covr`,
+then run `Sys.setenv(OPTICS_SOURCE_DIR = getwd()); covr::package_coverage()`
+from the `Optics` directory in a repository checkout.
+
 <div class="vehicle-icons">
   <img src="https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTuDMP7FiViQpYFSlWHisRaeY-JnzHHM4fl6EBkjbwCkw&s=10" alt="NOAA Research Vessel" class="platform-icon boat" width="150" />
   <img src="https://s1.cdn.autoevolution.com/images/news/gallery/modified-cessna-caravan-kicks-off-nasa-s-research-into-remotely-piloted-cargo-planes_2.jpg" alt="Small Propeller Plane" class="platform-icon plane" width="150" />

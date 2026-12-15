@@ -1,5 +1,5 @@
 test_that("pkgdown reference covers current exported workflow helpers", {
-  pkgdown_config <- readLines(test_path("..", "..", "_pkgdown.yml"), warn = FALSE)
+  pkgdown_config <- readLines(source_path("_pkgdown.yml"), warn = FALSE)
   pkgdown_text <- paste(pkgdown_config, collapse = "\n")
 
   for (topic in c(
@@ -33,8 +33,8 @@ test_that("pkgdown reference covers current exported workflow helpers", {
 })
 
 test_that("homepage walkthrough highlights the current bundled workflow", {
-  readme_rmd <- paste(readLines(test_path("..", "..", "README.Rmd"), warn = FALSE), collapse = "\n")
-  readme_md <- paste(readLines(test_path("..", "..", "README.md"), warn = FALSE), collapse = "\n")
+  readme_rmd <- paste(readLines(source_path("README.Rmd"), warn = FALSE), collapse = "\n")
+  readme_md <- paste(readLines(source_path("README.md"), warn = FALSE), collapse = "\n")
 
   for (text in c(
     "system.file(\"extdata/AKFSC\", package = \"Optics\")",

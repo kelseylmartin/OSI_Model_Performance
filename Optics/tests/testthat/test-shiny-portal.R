@@ -145,7 +145,7 @@ test_that("Shiny portal UI exposes bundled-example navigation only", {
 test_that("packaged Shiny portal files are present", {
   #' @description Test that the packaged Shiny portal directory and app entrypoint exist.
   app_dir <- Optics:::.optics_portal_app_dir()
-  example_script <- testthat::test_path("..", "..", "inst", "examples", "run_optics_app.R")
+  example_script <- source_path("inst", "examples", "run_optics_app.R")
 
   expect_true(nzchar(app_dir))
   expect_true(dir.exists(app_dir))

@@ -27,7 +27,9 @@ NULL
   list(detections_df = detections_df, group_cols = group_cols)
 }
 
-.ensure_score_column <- function(detections_df) {
+.prepare_count_data <- function(detections_df, group_cols) {
+  normalized <- .normalize_detection_schema(detections_df, group_cols)
+  detections_df <- normalized$detections_df
   if (!"score" %in% names(detections_df)) {
     if ("Confidence" %in% names(detections_df)) {
       detections_df$score <- suppressWarnings(as.numeric(detections_df$Confidence))
@@ -35,8 +37,11 @@ NULL
       stop("Input data frame must contain a 'score' column.")
     }
   }
-  stopifnot("score" %in% colnames(detections_df))
-  detections_df
+  required_cols <- c("video_id", "frame_index", "category_name", "score")
+  if (!all(required_cols %in% names(detections_df))) {
+    stop("Input data frame must contain columns: ", paste(required_cols, collapse = ", "))
+  }
+  list(detections_df = detections_df, group_cols = normalized$group_cols)
 }
 
 #' Calculate MaxN (Maximum Number of Individuals)
@@ -104,19 +109,11 @@ setMethod("calculate_maxn", "OpticsDetections",
 setMethod("calculate_maxn", "data.frame",
           function(object, group_cols = NULL) {
             
-            normalized <- .normalize_detection_schema(object, group_cols = group_cols)
+            normalized <- .prepare_count_data(object, group_cols)
             detections_df <- normalized$detections_df
             group_cols <- normalized$group_cols
-            detections_df <- .ensure_score_column(detections_df)
-            # --- 1. Input Validation ---
-            required_cols <- c("video_id", "frame_index", "category_name", "score")
-            if (!all(required_cols %in% names(detections_df))) {
-              stop("Input data frame must contain columns: ", paste(required_cols, collapse = ", "))
-            }
-            
             all_groups <- unique(c("video_id", "category_name", "score", group_cols))
             
-            # --- 2. Calculate MaxN ---
             detections_df %>%
               dplyr::group_by(!!!rlang::syms(unique(c(all_groups, "frame_index")))) %>%
               dplyr::summarise(n_in_frame = dplyr::n(), .groups = "drop") %>%
@@ -177,19 +174,11 @@ setMethod("calculate_frame_abundance", "OpticsDetections",
 setMethod("calculate_frame_abundance", "data.frame",
           function(object, group_cols = NULL) {
             
-            normalized <- .normalize_detection_schema(object, group_cols = group_cols)
+            normalized <- .prepare_count_data(object, group_cols)
             detections_df <- normalized$detections_df
             group_cols <- normalized$group_cols
-            detections_df <- .ensure_score_column(detections_df)
-            # --- 1. Input Validation ---
-            required_cols <- c("video_id", "frame_index", "category_name", "score")
-            if (!all(required_cols %in% names(detections_df))) {
-              stop("Input data frame must contain columns: ", paste(required_cols, collapse = ", "))
-            }
-            
             all_groups <- unique(c("video_id", "frame_index", "category_name", "score", group_cols))
             
-            # --- 2. Calculate Abundance ---
             detections_df %>%
               dplyr::group_by(!!!rlang::syms(all_groups)) %>%
               dplyr::summarise(abundance = dplyr::n(), .groups = "drop")
